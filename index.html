@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bubble Game - SAID</title>
+<style>
+  body{margin:0;background:#0b2a6b;font-family:Arial;text-align:center;color:#fff}
+  canvas{background:linear-gradient(#38b6ff,#b3e5fc);border-radius:15px;touch-action:none;max-width:95vw}
+  button{padding:10px 20px;font-size:17px;border:0;border-radius:25px;background:#ffcc00;margin:5px}
+</style>
+</head>
+<body>
+<h1>🫧 BUBBLE GAME</h1>
+<p>⭐ SAID ⭐ | Score: <span id="score">0</span> | Niveau: <span id="level">1</span></p>
+<canvas id="game" width="400" height="550"></canvas>
+<br>
+<button onclick="start(1)">▶ Rejouer</button>
+<button id="musicBtn" onclick="toggleMusic()">🎵 Musique: OFF</button>
+
+<script>
+const c=document.getElementById('game'),x=c.getContext('2d');
+const R=20,COLS=10,colors=['#ff3b30','#ffcc00','#34c759','#0a84ff','#bf5af2','#ff9500'];
+let grid=[],bullet=null,score=0,level=1,angle=-Math.PI/2,next=colors[0];
+let audio=null,musicOn=false,musicTimer=null,noteI=0;
+
+function initAudio(){
+  if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)();
+  if(audio.state==='suspended')audio.resume();
+}
+function tone(f,d,type,vol,slide){
+  if(!audio)return;
+  type=type||'sine';vol=vol||0.2;
+  let o=audio.createOscillator(),g=audio.createGain();
+  o.type=type;o.frequency.value=f;
+  if(slide)o.frequency.exponentialRampToValueAtTime(slide,audio.currentTime+d);
+  g.gain.setValueAtTime(vol,audio.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001,audio.currentTime+d);
+  o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+d);
+}
+const melody=[523,587,659,784,659,587,523,587,659,659,587,587,523,0,392,0];
+function toggleMusic(){
+  initAudio();musicOn=!musicOn;
+  document.getElementById('musicBtn').textContent=musicOn?'🎵 Musique: ON':'🎵 Musique: OFF';
+  if(musicOn)musicTimer=setInterval(function(){
+    let f=melody[noteI++%melody.length];if(f)tone(f,0.35,'triangle',0.12);
+  },350);
+  else clearInterval(musicTimer);
+}
+function rand(){
+  let n=Math.min(3+level,colors.length);
+  return colors[Math.floor(Math.random()*n)];
+}
+function pos(r,col){return{x:col*R*2+R+(r%2?R:0),y:r*34+R};}
+function start(lv){
+  level=lv;if(lv===1)score=0;
+  grid=[];bullet=null;next=rand();
+  let rows=Math.min(4+level,9);
+  for(let r=0;r<rows;r++){grid[r]=[];for(let col=0;col<COLS;col++)grid[r][col]=rand();}
+}
+function drawBubble(px,py,color){
+  x.beginPath();x.arc(px,py,R-2,0,7);x.fillStyle=color;x.fill();
+  x.beginPath();x.arc(px-6,py-6,6,0,7);x.fillStyle='rgba(255,255,255,.7)';x.fill();
+}
+function draw(){
+  x.clearRect(0,0,400,550);
+  x.font='bold 22px Arial';x.fillStyle='rgba(255,255,255,.55)';
+  x.textAlign='center';x.fillText('⭐ SAID ⭐',200,540);
+  for(let r=0;r<grid.length;r++)for(let i=0;i<grid[r].length;i++)
+    if(grid[r][i]){let p=pos(r,i);drawBubble(p.x,p.y,grid[r][i]);}
+  x.beginPath();x.moveTo(200,510);
+  x.lineTo(200+Math.cos(angle)*70,510+Math.sin(angle)*70);
+  x.strokeStyle='#fff';x.lineWidth=3;x.stroke();
+  drawBubble(200,510,next);
+  if(bullet)drawBubble(bullet.x,bullet.y,bullet.color);
+  document.getElementById('score').textContent=score;
+  document.getElementById('level').textContent=level;
+}
+function shoot(){
+  initAudio();if(bullet)return;
+  tone(600,0.15,'sine',0.2,1200);
+  let speed=7+level;
+  bullet={x:200,y:510,color:next,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed};
+  next=rand();
+}
+function neighbors(r,col){
+  let d=r%2?[[0,-1],[0,1],[-1,0],[-1,1],[1,0],[1,1]]:[[0,-1],[0,1],[-1,-1],[-1,0],[1,-1],[1,0]];
+  let out=[];
+  for(let i=0;i<d.length;i++){
+    let r2=r+d[i][0],c2=col+d[i][1];
+    if(grid[r2]&&grid[r2][c2])out.push([r2,c2]);
+  }
+  return out;
+}
+function pop(r,col,color){
+  let stack=[[r,col]],seen={},group=[];
+  while(stack.length){
+    let cur=stack.pop(),r2=cur[0],c2=cur[1],k=r2+','+c2;
+    if(seen[k]||!grid[r2]||grid[r2][c2]!==color)continue;
+    seen[k]=1;group.push(cur);
+    neighbors(r2,c2).forEach(function(n){stack.push(n);});
+  }
+  if(group.length>=3){
+    group.forEach(function(g){grid[g[0]][g[1]]=null;});
+    score+=group.length*10*level;
+    for(let i=0;i<group.length;i++)
+      (function(i){setTimeout(function(){tone(800+i*150,0.12,'sine',0.25,1600);},i*60);})(i);
+    let empty=true;
+    grid.forEach(function(row){row.forEach(function(v){if(v)empty=false;});});
+    if(empty)setTimeout(function(){alert('🎉 Bravo SAID! Niveau '+(level+1));start(level+1);},500);
+  }else tone(200,0.12,'sine',0.25,100);
+}
+function stick(){
+  let r=Math.max(0,Math.round((bullet.y-R)/34));
+  let col=Math.max(0,Math.min(COLS-1,Math.round((bullet.x-R-(r%2?R:0))/(R*2))));
+  if(!grid[r])grid[r]=[];
+  if(grid[r][col])r++;
+  if(!grid[r])grid[r]=[];
+  grid[r][col]=bullet.color;
+  let colr=bullet.color;bullet=null;
+  pop(r,col,colr);
+  if(r>12)setTimeout(function(){alert('Game Over SAID! Score: '+score);start(1);},500);
+}
+function update(){
+  if(bullet){
+    bullet.x+=bullet.vx;bullet.y+=bullet.vy;
+    if(bullet.x<R||bullet.x>400-R){bullet.vx*=-1;tone(300,0.08,'square',0.08);}
+    let hit=bullet.y<=R;
+    for(let r=0;r<grid.length;r++)for(let i=0;i<grid[r].length;i++)
+      if(grid[r][i]){let p=pos(r,i);
+        if(Math.hypot(bullet.x-p.x,bullet.y-p.y)<R*2-4)hit=true;}
+    if(hit)stick();
+  }
+  draw();requestAnimationFrame(update);
+}
+function aim(px,py){
+  let rect=c.getBoundingClientRect();
+  let scaleX=400/rect.width,scaleY=550/rect.height;
+  px=(px-rect.left)*scaleX;py=(py-rect.top)*scaleY;
+  angle=Math.max(-Math.PI+0.2,Math.min(-0.2,Math.atan2(py-510,px-200)));
+}
+c.addEventListener('mousemove',function(e){aim(e.clientX,e.clientY);});
+c.addEventListener('click',function(e){aim(e.clientX,e.clientY);shoot();});
+c.addEventListener('touchmove',function(e){e.preventDefault();aim(e.touches[0].clientX,e.touches[0].clientY);},{passive:false});
+c.addEventListener('touchend',function(e){e.preventDefault();shoot();},{passive:false});
+start(1);update();
+</script>
+</body>
+</html>
